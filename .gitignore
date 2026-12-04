@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+.env
+*.pyc
+
+# Streamlit agent skills (local symlinks, not for git)
+.agents/
+.claude/
