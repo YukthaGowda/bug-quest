@@ -1,6 +1,6 @@
-"""Bug Quest agent controller.
+"""Code Pet Clinic agent controller.
 
-The language model (Pixel) only *chooses* actions by replying with JSON.
+The language model (Dr. Pixel) only *chooses* actions by replying with JSON.
 This file validates each action, runs the real starter tools, sends the
 observations back to the model, and enforces the quest limits.
 """
@@ -19,9 +19,9 @@ ALLOWED_CASES = ("calculator", "task_counter", "average")
 TOOLS = {"inspect_case": inspect_case, "run_checks": run_checks}
 REQUIRED_EVIDENCE = ("inspect_case", "run_checks")
 TOOL_LABELS = {
-    "inspect_case": "🔍 SCAN LEVEL (inspect_case)",
-    "run_checks": "⚔️ BATTLE TEST (run_checks)",
-    "final_answer": "📜 WRITE QUEST REPORT (final_answer)",
+    "inspect_case": "📋 Read the patient's chart (inspect_case)",
+    "run_checks": "🧪 Run the lab tests (run_checks)",
+    "final_answer": "🩺 Write the vet report (final_answer)",
 }
 
 
@@ -115,6 +115,14 @@ def summary_line(output):
     return ""
 
 
+def parse_counts(output):
+    """Real passed/failed/error counts from pytest's summary line."""
+    counts = {"passed": 0, "failed": 0, "errors": 0}
+    for number, word in re.findall(r"(\d+) (passed|failed|errors?)\b", summary_line(output)):
+        counts["errors" if word.startswith("error") else word] = int(number)
+    return counts
+
+
 def make_excerpt(output, max_lines=8):
     """A short, real excerpt: failing test lines, error lines, and the summary."""
     lines = (output or "").splitlines()
@@ -153,6 +161,7 @@ def build_report(case_id, observations, final):
         "command": (check or {}).get("command", ""),
         "summary_line": summary_line(output),
         "excerpt": make_excerpt(output) if check else "",
+        "counts": parse_counts(output),
         "pixel": final or {},
         "evidence_checks": [],
     }
@@ -161,24 +170,24 @@ def build_report(case_id, observations, final):
         req = (final.get("relevant_requirement") or "").strip()
         checks.append({
             "ok": req in requirements,
-            "text": "Requirement quoted exactly from case_requirements.json"
-            if req in requirements else "Requirement Pixel quoted is not an exact written requirement",
+            "text": "Rule quoted exactly from case_requirements.json"
+            if req in requirements else "The rule Dr. Pixel quoted is not an exact written requirement",
         })
         quote = (final.get("evidence_quote") or "").strip()
         found = bool(quote) and quote in output
         checks.append({
             "ok": found,
             "text": "Evidence quote found in the real pytest output"
-            if found else "Evidence quote NOT found in the real output: treat it with care",
+            if found else "Evidence quote NOT found word-for-word in the real output: treat it with care",
         })
-        claimed = bool(final.get("boss_found"))
+        claimed = bool(final.get("defect_found", final.get("boss_found")))
         expected = verdict == "BOSS"
         if verdict in ("BOSS", "LEVEL_CLEAR"):
             checks.append({
                 "ok": claimed == expected,
-                "text": "Pixel's boss claim matches the real test result"
+                "text": "Dr. Pixel's diagnosis matches the real lab result"
                 if claimed == expected else
-                "Pixel's boss claim CONTRADICTS the real test result, so the app shows the real result",
+                "Dr. Pixel's diagnosis CONTRADICTS the real lab result, so the app shows the real result",
             })
     return report
 
@@ -232,7 +241,7 @@ def run_quest(case_id, task, model, system_prompt=None, on_step=None):
             reply = model.generate(system_prompt, messages)
         except ModelError as error:
             result["error"] = {"kind": error.kind, "message": str(error)}
-            record({"kind": "error", "headline": "💥 GAME OVER: lost connection to Pixel's AI brain",
+            record({"kind": "error", "headline": "🚪 Clinic closed: lost connection to Dr. Pixel's AI brain",
                     "reason": str(error), "next": "Quest stopped. No result was invented."})
             break
         result["model_calls"] += 1
@@ -241,7 +250,7 @@ def run_quest(case_id, task, model, system_prompt=None, on_step=None):
         try:
             action = parse_action(reply)
         except (ValueError, json.JSONDecodeError) as problem:
-            record({"kind": "rejected", "headline": "❓ Pixel's move was unreadable",
+            record({"kind": "rejected", "headline": "❓ Dr. Pixel's reply was unreadable",
                     "reason": f"Malformed action: {problem}", "raw": reply[:400]})
             messages.append({"role": "user", "text": "Your reply was not one valid JSON action. Reply with exactly one JSON object as described."})
             continue
@@ -259,7 +268,7 @@ def run_quest(case_id, task, model, system_prompt=None, on_step=None):
                 continue
             final = action.get("report") if isinstance(action.get("report"), dict) else {}
             record({"kind": "final", "action": name, "reason": reason,
-                    "headline": TOOL_LABELS[name], "next": "🏁 Quest complete: report below."})
+                    "headline": TOOL_LABELS[name], "next": "🏁 Check-up complete: report below."})
             break
 
         if name not in TOOLS:
@@ -271,15 +280,15 @@ def run_quest(case_id, task, model, system_prompt=None, on_step=None):
         requested = action.get("case_id")
         if requested != case_id:
             record({"kind": "rejected", "action": name, "reason": reason,
-                    "headline": f"🚫 Wrong level '{requested}' blocked",
-                    "result": f"Only '{case_id}' may be used in this quest."})
+                    "headline": f"🚫 Wrong patient '{requested}' blocked",
+                    "result": f"Only '{case_id}' may be examined in this visit."})
             messages.append({"role": "user", "text": f"REJECTED: case_id must be '{case_id}'."})
             continue
 
         if name in observations:
             record({"kind": "rejected", "action": name, "reason": reason,
-                    "headline": f"🔁 Repeat move blocked: {name} was already used (no energy spent)",
-                    "result": "Running the same tool again on the same level gives the same result."})
+                    "headline": f"🔁 Repeat test blocked: {name} was already used (no energy spent)",
+                    "result": "Running the same tool again on the same patient gives the same result."})
             still_needed = [t for t in REQUIRED_EVIDENCE if t not in observations]
             hint = f"Use {', '.join(still_needed)} next." if still_needed else "You have all the evidence: reply with final_answer."
             messages.append({"role": "user", "text": f"REJECTED: you already have the {name} result above. {hint}"})
@@ -287,7 +296,7 @@ def run_quest(case_id, task, model, system_prompt=None, on_step=None):
 
         if result["tool_calls"] >= MAX_TOOL_CALLS:
             record({"kind": "rejected", "action": name, "reason": reason,
-                    "headline": "🪫 Out of energy: tool not run"})
+                    "headline": "🪫 Out of tool energy: tool not run"})
             messages.append({"role": "user", "text": "Energy is empty. Reply with final_answer now using the evidence you have."})
             continue
 
@@ -312,7 +321,7 @@ def run_quest(case_id, task, model, system_prompt=None, on_step=None):
         result["status"] = "error"
     else:
         result["status"] = "incomplete"
-        record({"kind": "rejected", "headline": "⌛ Quest ended: move limit reached",
+        record({"kind": "rejected", "headline": "⌛ Visit ended: move limit reached",
                 "reason": f"Stopped after {result['model_calls']} replies and {result['tool_calls']} tool uses.",
                 "next": "The report below shows only the real evidence gathered."})
     if steps and not steps[-1].get("next"):

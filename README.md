@@ -1,20 +1,20 @@
-# 👾 Bug Quest: Pixel the 8-bit Bug Detective
+# 🐾 Code Pet Clinic: Dr. Pixel the code vet
 
-A small AI agent for beginner programmers. Pixel investigates a bundled classroom Python program: she reads its written requirements, runs its real pytest tests, and explains the most important result in plain language.
+A small AI agent for beginner programmers. Each bundled classroom Python program is a pixel-art "code pet". Dr. Pixel, a friendly code vet with the Bug Detective identity, reads the program's written requirements, runs its real pytest tests, and explains the most important result in plain language. The pet looks sick, healthy, or confused based only on the real test result, and its health hearts are the real passed and failed test counts.
 
 **Live app:** _(add the public streamlit.app URL here)_
 
-**How to try it:** choose a level (`calculator` or `task_counter`), keep or edit the mission orders, and click **▶ START QUEST**.
+**How to try it:** choose a patient (`calculator` or `task_counter`), keep or edit the owner's request, and click **🩺 Run my buddy**. **↺ Reset** starts over.
 
 ## How it works
 - `agent.py`: the bounded agent loop. The Gemini model replies with one JSON action at a time (`inspect_case`, `run_checks`, or `final_answer`). The app validates each action, runs the real tool, and sends the observation back. Limits: 4 tool uses and 5 model calls per quest. A report is only accepted after both tools have run.
 - `tools.py`: the supplied starter tools (unchanged).
-- `system_prompt.txt`: Pixel's purpose, tools, JSON format, and evidence rules.
-- `app.py`: the Streamlit arcade interface (quest log, quest report, reset, replay of saved runs).
+- `system_prompt.txt`: Dr. Pixel's purpose, tools, JSON format, and evidence rules.
+- `app.py`: the Streamlit clinic interface (pixel-art pet, vet report, visit log, reset, replay of saved runs).
 - `saved_runs/`: honestly labeled recorded runs for the **Replay a saved run** feature.
 - `DESIGN_NOTE.md`: buddy design and workflow.
 
-The report's test status and output excerpt are copied from the real `run_checks` result by the app, not written by the model. An "evidence guard" checks Pixel's quoted requirement, quoted output, and boss claim against the real data.
+The report's test status and output excerpt are copied from the real `run_checks` result by the app, not written by the model. An "evidence guard" checks Dr. Pixel's quoted requirement, quoted output, and diagnosis against the real data.
 
 ## Run locally
 ```
