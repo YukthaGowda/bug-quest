@@ -2,6 +2,7 @@
 import html
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -156,9 +157,14 @@ def secret(name, default=""):
         return default
 
 
-@st.cache_resource
 def result_cache():
-    return {}
+    """Reuse identical requests only within this visitor's own session."""
+    return st.session_state.setdefault("visit_cache", {})
+
+
+def minutes_ago(stamp):
+    minutes = int((time.time() - float(stamp)) // 60)
+    return "less than a minute ago" if minutes < 1 else f"{minutes} minute{'s' if minutes != 1 else ''} ago"
 
 
 def clear_result():
@@ -309,7 +315,7 @@ if start:
         st.session_state["result"] = result
         st.session_state["source"] = "live"
         if result["status"] == "complete":
-            cache[cache_key] = (result, datetime.now().strftime("%H:%M:%S"))
+            cache[cache_key] = (result, time.time())
 
 # ------------------------------------------------------------- display ---
 result = st.session_state.get("result")
@@ -328,8 +334,8 @@ if result and source == "replay":
         "No AI and no tests ran just now.</div>", unsafe_allow_html=True)
 elif result and source == "cache":
     st.markdown(
-        f"<div class='banner cache'>♻️ Same request as a check-up at {html.escape(str(st.session_state.get('cached_at')))}. "
-        "Showing that visit's result without new AI calls. Tick 'Force a fresh run' for a new one.</div>",
+        f"<div class='banner cache'>♻️ You asked the same thing {minutes_ago(st.session_state.get('cached_at', time.time()))}. "
+        "Showing that visit's result again without new AI calls. Tick 'Force a fresh run' for a new one.</div>",
         unsafe_allow_html=True)
 
 left, right = st.columns([1, 1.5], gap="large")
@@ -352,7 +358,7 @@ with right:
             st.markdown(
                 f"<div class='banner glitch'>🚪 Clinic closed: Dr. Pixel lost connection to her AI brain.<br>"
                 f"{html.escape(ERROR_HELP.get(result['error']['kind'], ''))}</div>", unsafe_allow_html=True)
-            st.caption(f"Technical detail: {result['error']['message']}. This is a problem with the AI service, "
+            st.caption(f"Technical detail: {result['error']['message'].rstrip('.')}. This is a problem with the AI service, "
                        "not evidence about the program. No test result was invented.")
             if list_replays():
                 st.info("📼 You can watch an honestly labeled recorded visit from the sidebar.")
